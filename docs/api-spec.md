@@ -49,3 +49,28 @@ Create example:
 
 Observation sources are `manual`, `camera`, and `import`. Creating an observation for an unknown or archived plant returns `404`.
 The optional `limit` parameter accepts integers from 1 to 100. Without it, the endpoint returns the full matching history.
+
+## Authentication
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/auth/register` | Create an account and sign in |
+| POST | `/auth/login` | Sign in |
+| POST | `/auth/logout` | End the current session |
+| GET | `/auth/me` | Return the signed in user |
+
+Register and login accept `{ "username": "garden_user", "password": "at-least-12-chars" }`. Registration accepts 3–32 letters, numbers, or underscores in the username and a 12–128 character password. A successful register or login response sets the `ano_session` HttpOnly cookie. Business endpoints require that cookie and return `401` when it is missing or expired. Requests for another user's plant, observation, or media return `404`.
+
+The first account registered in local development claims existing Phase 1 plants without an owner. Register that account before exposing a migrated database to other users.
+
+## Images
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/observations/{id}/media` | Upload one image as multipart field `file` |
+| GET | `/observations/{id}/media` | List an observation's image metadata |
+| GET | `/media/{id}` | Get one image's metadata |
+| GET | `/media/{id}/content` | Read the image bytes for preview |
+| DELETE | `/media/{id}` | Delete image metadata and file |
+
+Uploads accept JPEG, PNG, and WebP, up to 10 MiB and 20 million pixels. The declared MIME type must match the decoded format. Unsupported types return `415`, oversized files return `413`, and corrupt or mismatched content returns `422`. The API creates a random storage key and does not accept a client path. Every image route checks ownership through the observation's plant before returning data. A successful deletion returns `204`; a missing or inaccessible image returns `404`.

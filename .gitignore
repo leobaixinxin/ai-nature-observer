@@ -18,6 +18,7 @@ __pycache__/
 venv/
 
 postgres-data/
+var/media/
 .DS_Store
 .idea/
 .vscode/

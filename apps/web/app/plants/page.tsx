@@ -1,26 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-import { archivePlant, createPlant, getPlants, Plant } from "../../lib/api-client";
+import { LogoutButton } from "../../components/logout-button";
+import { archivePlant, createPlant, getCurrentUser, getPlants, Plant } from "../../lib/api-client";
 
 export default function PlantsPage() {
+  const router = useRouter();
   const [plants, setPlants] = useState<Plant[]>([]);
   const [name, setName] = useState("");
   const [species, setSpecies] = useState("");
   const [description, setDescription] = useState("");
+  const [username, setUsername] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const loadPlants = useCallback(async () => {
     try {
+      const user = await getCurrentUser();
+      if (user === null) {
+        router.replace("/login");
+        return;
+      }
+      setUsername(user.username);
       setPlants(await getPlants());
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to load plants");
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     void loadPlants();
@@ -61,7 +71,10 @@ export default function PlantsPage() {
       <div className="mx-auto max-w-5xl">
         <nav className="mb-8 flex items-center justify-between text-sm">
           <Link className="font-semibold text-forest-700" href="/">AI Nature Observer</Link>
-          <Link className="text-forest-600 underline" href="/observations">Observations</Link>
+          <div className="flex items-center gap-5">
+            <Link className="text-forest-600 underline" href="/observations">Observations</Link>
+            <LogoutButton username={username} />
+          </div>
         </nav>
         <h1 className="text-4xl font-semibold tracking-tight text-forest-700">Plants</h1>
         <p className="mt-2 text-slate-600">Create and archive the plants you are observing.</p>

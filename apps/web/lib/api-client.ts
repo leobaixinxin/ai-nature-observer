@@ -30,12 +30,32 @@ const observationSchema = z.object({
   created_at: z.string(),
 });
 
+const userSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string(),
+  created_at: z.string(),
+});
+
+const mediaSchema = z.object({
+  id: z.string().uuid(),
+  observation_id: z.string().uuid(),
+  mime_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  file_size: z.number().int().nonnegative(),
+  width: z.number().int().positive().nullable(),
+  height: z.number().int().positive().nullable(),
+  checksum: z.string(),
+  created_at: z.string(),
+});
+
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 export type Plant = z.infer<typeof plantSchema>;
 export type Observation = z.infer<typeof observationSchema>;
+export type User = z.infer<typeof userSchema>;
+export type MediaAsset = z.infer<typeof mediaSchema>;
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...init?.headers },
     ...init,
   });
@@ -48,10 +68,49 @@ async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit
   return schema.parse(await response.json());
 }
 
-export async function getPlant(plantId: string, signal?: AbortSignal): Promise<Plant | null> {
+export async function getCurrentUser(cookieHeader?: string): Promise<User | null> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/me`, {
+    credentials: "include",
+    cache: "no-store",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error(`Authentication request failed with status ${response.status}`);
+  return userSchema.parse(await response.json());
+}
+
+export function registerUser(username: string, password: string): Promise<User> {
+  return request("/api/v1/auth/register", userSchema, {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function loginUser(username: string, password: string): Promise<User> {
+  return request("/api/v1/auth/login", userSchema, {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function logoutUser(): Promise<void> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/logout`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error(`Logout failed with status ${response.status}`);
+}
+
+export async function getPlant(
+  plantId: string,
+  signal?: AbortSignal,
+  cookieHeader?: string,
+): Promise<Plant | null> {
   const response = await fetch(`${apiBaseUrl}/api/v1/plants/${encodeURIComponent(plantId)}`, {
     signal,
     cache: "no-store",
+    credentials: "include",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
   });
 
   if (response.status === 404) return null;
@@ -91,19 +150,81 @@ export function archivePlant(plantId: string): Promise<Plant> {
   return request(`/api/v1/plants/${plantId}/archive`, plantSchema, { method: "POST" });
 }
 
-export function getObservations(plantId?: string, signal?: AbortSignal): Promise<Observation[]> {
+export function getObservations(
+  plantId?: string,
+  signal?: AbortSignal,
+  cookieHeader?: string,
+): Promise<Observation[]> {
   const query = plantId ? `?plant_id=${encodeURIComponent(plantId)}` : "";
   return request(`/api/v1/observations${query}`, z.array(observationSchema), {
     signal,
     cache: "no-store",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
   });
 }
 
-export function getRecentObservations(plantId: string, limit = 5): Promise<Observation[]> {
+export function getRecentObservations(
+  plantId: string,
+  limit = 5,
+  cookieHeader?: string,
+): Promise<Observation[]> {
   const query = new URLSearchParams({ plant_id: plantId, limit: String(limit) });
   return request(`/api/v1/observations?${query}`, z.array(observationSchema), {
     cache: "no-store",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
   });
+}
+
+export async function getObservation(
+  observationId: string,
+  cookieHeader?: string,
+): Promise<Observation | null> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/observations/${encodeURIComponent(observationId)}`, {
+    cache: "no-store",
+    credentials: "include",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Observation request failed with status ${response.status}`);
+  return observationSchema.parse(await response.json());
+}
+
+export function getMedia(observationId: string, cookieHeader?: string): Promise<MediaAsset[]> {
+  return request(
+    `/api/v1/observations/${encodeURIComponent(observationId)}/media`,
+    z.array(mediaSchema),
+    {
+      cache: "no-store",
+      headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+    },
+  );
+}
+
+export function mediaContentUrl(mediaId: string): string {
+  return `${apiBaseUrl}/api/v1/media/${encodeURIComponent(mediaId)}/content`;
+}
+
+export async function uploadMedia(observationId: string, file: File): Promise<MediaAsset> {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`${apiBaseUrl}/api/v1/observations/${encodeURIComponent(observationId)}/media`, {
+    method: "POST",
+    credentials: "include",
+    body,
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(detail || `Upload failed with status ${response.status}`);
+  }
+  return mediaSchema.parse(await response.json());
+}
+
+export async function deleteMedia(mediaId: string): Promise<void> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/media/${encodeURIComponent(mediaId)}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);
 }
 
 export function createObservation(payload: {

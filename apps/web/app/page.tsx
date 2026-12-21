@@ -1,13 +1,16 @@
 import Link from "next/link";
 
+import { LogoutButton } from "../components/logout-button";
 import { getObservations } from "../lib/api-client";
+import { requireServerUser } from "../lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const { cookieHeader, user } = await requireServerUser();
   let observationCount: number | null = null;
   try {
-    observationCount = (await getObservations()).length;
+    observationCount = (await getObservations(undefined, undefined, cookieHeader)).length;
   } catch (error) {
     console.error("Unable to load dashboard observations", error);
   }
@@ -37,9 +40,12 @@ export default async function DashboardPage() {
               A reliable workspace for recording nature observations, reviewing AI hypotheses, and keeping human judgment traceable.
             </p>
           </div>
-          <Link className="rounded-full bg-forest-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-forest-700" href="/observations">
-            New observation
-          </Link>
+          <div className="flex flex-col items-start gap-5 sm:items-end">
+            <LogoutButton username={user.username} />
+            <Link className="rounded-full bg-forest-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-forest-700" href="/observations">
+              Add observation and image
+            </Link>
+          </div>
         </header>
 
         <section aria-label="Observation metrics" className="mt-8 grid gap-4 md:grid-cols-3">
@@ -58,11 +64,12 @@ export default async function DashboardPage() {
         </div>
 
         <section className="mt-8 rounded-2xl border border-dashed border-forest-600/30 bg-white/60 p-8">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-forest-600">Phase 1 workspace</p>
-          <h2 className="mt-3 text-2xl font-semibold text-slate-900">Your observation workspace is ready to grow.</h2>
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-forest-600">Image uploads</p>
+          <h2 className="mt-3 text-2xl font-semibold text-slate-900">Add a photo to a plant observation.</h2>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">
-            Plant records and observation history are connected to the API. Image uploads and model analysis arrive in later phases.
+            Select a plant, record when you observed it, and choose an image. Existing observations can receive more images from their detail page.
           </p>
+          <Link className="mt-5 inline-block text-sm font-semibold text-forest-700 underline" href="/observations">Upload a plant image</Link>
         </section>
       </div>
     </main>

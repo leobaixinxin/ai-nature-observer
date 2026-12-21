@@ -1,5 +1,22 @@
 
 from app.models.base import Base
-from app.models.entities import AIAnalysis, HumanReview, MediaAsset, Observation, Plant
+from app.models.entities import (
+    AIAnalysis,
+    AuthSession,
+    HumanReview,
+    MediaAsset,
+    Observation,
+    Plant,
+    User,
+)
 
-__all__ = ["AIAnalysis", "Base", "HumanReview", "MediaAsset", "Observation", "Plant"]
+__all__ = [
+    "AIAnalysis",
+    "AuthSession",
+    "Base",
+    "HumanReview",
+    "MediaAsset",
+    "Observation",
+    "Plant",
+    "User",
+]

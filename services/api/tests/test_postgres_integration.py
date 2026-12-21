@@ -2,20 +2,25 @@ import os
 import subprocess
 import sys
 from collections.abc import Generator
+from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
+from app.api.v1.media import get_media_service
 from app.core.database import get_db
 from app.main import app
-from app.models import Observation, Plant
+from app.models import MediaAsset, Observation, Plant
+from app.services.media import MediaService
+from app.storage.images import LocalImageStorage
 
 API_DIR = Path(__file__).resolve().parents[1]
 
@@ -65,6 +70,7 @@ def postgres_schema() -> Generator[tuple[Engine, str], None, None]:
 @pytest.mark.postgres
 def test_migrated_postgres_supports_plant_observation_workflow(
     postgres_schema: tuple[Engine, str],
+    tmp_path: Path,
 ) -> None:
     engine, schema_name = postgres_schema
     with engine.connect() as connection:
@@ -89,8 +95,16 @@ def test_migrated_postgres_supports_plant_observation_workflow(
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_media_service] = lambda: MediaService(
+        LocalImageStorage(tmp_path / "media")
+    )
     try:
         with TestClient(app) as client:
+            registration = client.post(
+                "/api/v1/auth/register",
+                json={"username": "postgres_user", "password": "test-password-123"},
+            )
+            assert registration.status_code == 201
             plant_response = client.post("/api/v1/plants", json={"name": "Postgres fern"})
             assert plant_response.status_code == 201
             plant_id = plant_response.json()["id"]
@@ -110,6 +124,32 @@ def test_migrated_postgres_supports_plant_observation_workflow(
             assert history.status_code == 200
             assert [row["id"] for row in history.json()] == [observation_id]
 
+            image_buffer = BytesIO()
+            Image.new("RGB", (2, 2), "green").save(image_buffer, format="PNG")
+            uploaded = client.post(
+                f"/api/v1/observations/{observation_id}/media",
+                files={"file": ("leaf.png", image_buffer.getvalue(), "image/png")},
+            )
+            assert uploaded.status_code == 201
+            media_id = uploaded.json()["id"]
+            with session_factory() as session:
+                saved_media = session.get(MediaAsset, UUID(media_id))
+                assert saved_media is not None
+                assert saved_media.mime_type == "image/png"
+                assert saved_media.file_size == len(image_buffer.getvalue())
+                assert (saved_media.width, saved_media.height) == (2, 2)
+            preview = client.get(f"/api/v1/media/{media_id}/content")
+            assert preview.content == image_buffer.getvalue()
+
+            with TestClient(app) as other:
+                other_registration = other.post(
+                    "/api/v1/auth/register",
+                    json={"username": "second_user", "password": "test-password-456"},
+                )
+                assert other_registration.status_code == 201
+                assert other.get(f"/api/v1/plants/{plant_id}").status_code == 404
+                assert other.get(f"/api/v1/media/{media_id}/content").status_code == 404
+
             updated = client.patch(
                 f"/api/v1/observations/{observation_id}", json={"note": "Two new leaves"}
             )
@@ -121,6 +161,10 @@ def test_migrated_postgres_supports_plant_observation_workflow(
             assert client.get("/api/v1/plants").json() == []
             history_after_archive = client.get(f"/api/v1/observations?plant_id={plant_id}")
             assert history_after_archive.json()[0]["note"] == "Two new leaves"
+            assert client.delete(f"/api/v1/media/{media_id}").status_code == 204
+            assert not list((tmp_path / "media").iterdir())
+            with session_factory() as session:
+                assert session.get(MediaAsset, UUID(media_id)) is None
 
         with session_factory() as session:
             assert session.get(Plant, UUID(plant_id)).archived_at is not None

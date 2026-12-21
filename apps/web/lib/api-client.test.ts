@@ -89,4 +89,38 @@ describe("API client foundation", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("forwards a server cookie when checking the current account", async () => {
+    const originalFetch = globalThis.fetch;
+    let sentCookie: string | undefined;
+    globalThis.fetch = async (_input, init) => {
+      sentCookie = (init?.headers as Record<string, string> | undefined)?.Cookie;
+      return new Response(
+        JSON.stringify({
+          id: "00000000-0000-0000-0000-000000000001",
+          username: "garden_user",
+          created_at: "2026-12-21T00:00:00Z",
+        }),
+        { status: 200 },
+      );
+    };
+    try {
+      const { getCurrentUser } = await import("./api-client");
+      await expect(getCurrentUser("ano_session=test-token")).resolves.toMatchObject({ username: "garden_user" });
+      expect(sentCookie).toBe("ano_session=test-token");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("treats an expired session as signed out", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response("", { status: 401 });
+    try {
+      const { getCurrentUser } = await import("./api-client");
+      await expect(getCurrentUser()).resolves.toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

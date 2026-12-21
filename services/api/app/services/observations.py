@@ -19,20 +19,24 @@ class ObservationService:
         self.plant_repository = plant_repository or PlantRepository()
 
     def list(
-        self, session: Session, plant_id: UUID | None = None, limit: int | None = None
+        self,
+        session: Session,
+        owner_id: UUID,
+        plant_id: UUID | None = None,
+        limit: int | None = None,
     ) -> list[Observation]:
-        return self.repository.list(session, plant_id=plant_id, limit=limit)
+        return self.repository.list(session, owner_id, plant_id=plant_id, limit=limit)
 
-    def get(self, session: Session, observation_id: UUID) -> Observation:
-        observation = self.repository.get(session, observation_id)
+    def get(self, session: Session, observation_id: UUID, owner_id: UUID) -> Observation:
+        observation = self.repository.get(session, observation_id, owner_id)
         if observation is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Observation not found"
             )
         return observation
 
-    def create(self, session: Session, payload: ObservationCreate) -> Observation:
-        plant = self.plant_repository.get(session, payload.plant_id)
+    def create(self, session: Session, payload: ObservationCreate, owner_id: UUID) -> Observation:
+        plant = self.plant_repository.get(session, payload.plant_id, owner_id)
         if plant is None or plant.archived_at is not None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plant not found")
         observation = self.repository.create(session, Observation(**payload.model_dump()))
@@ -41,9 +45,9 @@ class ObservationService:
         return observation
 
     def update(
-        self, session: Session, observation_id: UUID, payload: ObservationUpdate
+        self, session: Session, observation_id: UUID, payload: ObservationUpdate, owner_id: UUID
     ) -> Observation:
-        observation = self.get(session, observation_id)
+        observation = self.get(session, observation_id, owner_id)
         for field, value in payload.model_dump(exclude_unset=True).items():
             setattr(observation, field, value)
         session.commit()

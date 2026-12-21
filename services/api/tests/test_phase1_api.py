@@ -24,7 +24,12 @@ def make_client() -> TestClient:
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    return TestClient(app)
+    client = TestClient(app)
+    registered = client.post(
+        "/api/v1/auth/register", json={"username": "test_user", "password": "test-password-123"}
+    )
+    assert registered.status_code == 201
+    return client
 
 
 def test_plant_crud_and_archive() -> None:

@@ -39,3 +39,13 @@ The plant list links to a detail page that shows the plant's stored fields and i
 ## 2026-12-21: PostgreSQL integration test isolation
 
 PostgreSQL integration tests create a unique temporary schema within the configured test database. Alembic migrates that schema, and FastAPI requests use its search path. This checks the deployed database structure and API behavior while keeping existing development data separate; the schema is dropped after the test, including when an assertion fails.
+
+## 2026-12-21: Phase 2 account ownership
+
+Image access needs a user identity, so Phase 2 adds local username and password registration, server stored sessions, and ownership on plants. Observation and media ownership follows the plant relationship, which avoids duplicate owner fields that could disagree. The first registered account in development claims unowned Phase 1 plants; production does not claim legacy data automatically. Passwords use salted PBKDF2 and session cookies are HttpOnly, SameSite Strict, and Secure in production.
+
+The observation form accepts an optional image so the upload entry point is visible before a record exists. The client creates the observation first because media belongs to an observation. If upload fails, it keeps the observation and shows a link to its detail page for retry.
+
+## 2026-12-21: Private local image storage
+
+The API stores validated original images in a private directory using generated names. The database stores metadata and the storage key, and the content route checks ownership before opening a file. Upload writes the file before committing metadata and removes it if the database write fails. Delete commits the row removal before unlinking the file, avoiding a record that points to a missing file if cleanup fails. A failed cleanup is reported explicitly and logged so it can be reconciled.

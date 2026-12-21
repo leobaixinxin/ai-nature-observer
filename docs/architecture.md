@@ -28,3 +28,9 @@ The browser only talks to the application API. Future model-provider calls remai
 - PostgreSQL is accessed through SQLAlchemy `Session` dependency injection.
 - Plant archive is a soft state; observation history is retained.
 - The browser calls the API through `apps/web/lib/api-client.ts`; it never calls PostgreSQL directly.
+
+## Phase 2
+
+The API authenticates a browser session using a server stored token digest and an HttpOnly cookie. Plants belong to a user; observations and media inherit that ownership through their plant. Every plant, observation, and media query filters by the authenticated user. The Next.js server forwards the browser cookie when rendering detail pages.
+
+Uploaded images are decoded and validated by the API, then stored in a private local directory. PostgreSQL stores media metadata and a generated storage key. Image bytes are served only through an authenticated API route after ownership is checked. The browser never receives a filesystem path.
