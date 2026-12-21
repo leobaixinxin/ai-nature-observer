@@ -1,0 +1,31 @@
+[project]
+name = "ai-nature-observer-api"
+version = "0.1.0"
+description = "FastAPI service for AI Nature Observer"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic==1.14.1",
+  "fastapi==0.115.6",
+  "psycopg[binary]==3.2.3",
+  "pydantic-settings==2.7.1",
+  "sqlalchemy==2.0.36",
+  "uvicorn[standard]==0.34.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx==0.28.1",
+  "pytest==8.3.4",
+  "ruff==0.8.6",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
