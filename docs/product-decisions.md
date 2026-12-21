@@ -31,3 +31,11 @@ The dashboard reads observations from the API on each request and displays the a
 ## 2026-12-21: Archived plant names in observation history
 
 Observation history includes records belonging to archived plants. The history page requests both active and archived plants so names remain visible, while the new observation form filters archived plants out. The default plant list continues to show active plants only.
+
+## 2026-12-21: Plant detail and recent history
+
+The plant list links to a detail page that shows the plant's stored fields and its five most recent observations. The API limits the query in PostgreSQL so the page does not load the full history to display five entries. Archived plants remain accessible through historical observation links, and their detail page does not offer a new observation action.
+
+## 2026-12-21: PostgreSQL integration test isolation
+
+PostgreSQL integration tests create a unique temporary schema within the configured test database. Alembic migrates that schema, and FastAPI requests use its search path. This checks the deployed database structure and API behavior while keeping existing development data separate; the schema is dropped after the test, including when an assertion fails.

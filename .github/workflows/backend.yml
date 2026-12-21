@@ -19,3 +19,32 @@ jobs:
       - run: uv sync --project services/api --dev
       - run: uv run --project services/api --directory services/api ruff check .
       - run: uv run --project services/api --directory services/api pytest
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nature_observer_test
+          POSTGRES_USER: nature_observer
+          POSTGRES_PASSWORD: postgres_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nature_observer -d nature_observer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://nature_observer:postgres_test_password@127.0.0.1:5432/nature_observer_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.8.11"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --project services/api --dev
+      - run: uv run --project services/api --directory services/api pytest -m postgres

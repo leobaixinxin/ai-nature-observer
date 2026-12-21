@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -22,8 +22,9 @@ def create_observation(payload: ObservationCreate, session: DatabaseSession) -> 
 def list_observations(
     session: DatabaseSession,
     plant_id: UUID | None = None,
+    limit: int | None = Query(default=None, ge=1, le=100),
 ) -> list[ObservationRead]:
-    return service.list(session, plant_id)
+    return service.list(session, plant_id, limit)
 
 
 @router.get("/{observation_id}", response_model=ObservationRead)

@@ -44,4 +44,49 @@ describe("API client foundation", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("loads one plant and requests only its recent observations", async () => {
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+    const plantId = "00000000-0000-0000-0000-000000000001";
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      return new Response(
+        url.includes("/observations?")
+          ? "[]"
+          : JSON.stringify({
+              id: plantId,
+              name: "Fern",
+              species: null,
+              description: null,
+              created_at: "2026-12-21T00:00:00Z",
+              updated_at: "2026-12-21T00:00:00Z",
+              archived_at: null,
+            }),
+        { status: 200 },
+      );
+    };
+
+    try {
+      const { getPlant, getRecentObservations } = await import("./api-client");
+      await expect(getPlant(plantId)).resolves.toMatchObject({ name: "Fern" });
+      await expect(getRecentObservations(plantId)).resolves.toEqual([]);
+      expect(requestedUrls[0]).toContain(`/api/v1/plants/${plantId}`);
+      expect(requestedUrls[1]).toContain(`plant_id=${plantId}&limit=5`);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("returns null for a missing plant", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response("", { status: 404 });
+    try {
+      const { getPlant } = await import("./api-client");
+      await expect(getPlant("00000000-0000-0000-0000-000000000001")).resolves.toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

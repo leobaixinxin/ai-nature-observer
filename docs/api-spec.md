@@ -43,7 +43,9 @@ Create example:
 | POST | `/observations` | Create an observation for an active plant |
 | GET | `/observations` | List observations, newest first |
 | GET | `/observations?plant_id={id}` | List one plant's history |
+| GET | `/observations?plant_id={id}&limit=5` | List the five most recent observations for one plant |
 | GET | `/observations/{id}` | Get an observation |
 | PATCH | `/observations/{id}` | Update observed time, source, or note |
 
-Observation sources are `manual`, `camera`, and `import`. Unknown plant IDs and archived plant IDs return `404`.
+Observation sources are `manual`, `camera`, and `import`. Creating an observation for an unknown or archived plant returns `404`.
+The optional `limit` parameter accepts integers from 1 to 100. Without it, the endpoint returns the full matching history.

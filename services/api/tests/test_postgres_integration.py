@@ -1,0 +1,132 @@
+import os
+import subprocess
+import sys
+from collections.abc import Generator
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app.core.database import get_db
+from app.main import app
+from app.models import Observation, Plant
+
+API_DIR = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def postgres_schema() -> Generator[tuple[Engine, str], None, None]:
+    raw_url = os.environ.get("TEST_DATABASE_URL")
+    if not raw_url:
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests")
+
+    url = make_url(raw_url)
+    if url.get_backend_name() != "postgresql":
+        pytest.fail("TEST_DATABASE_URL must use PostgreSQL")
+
+    schema_name = f"test_{uuid4().hex}"
+    admin_engine = create_engine(url, pool_pre_ping=True)
+    isolated_url = url.update_query_dict({"options": f"-csearch_path={schema_name}"})
+    isolated_engine = create_engine(isolated_url, pool_pre_ping=True)
+    schema_created = False
+
+    try:
+        with admin_engine.begin() as connection:
+            connection.execute(CreateSchema(schema_name))
+        schema_created = True
+
+        migration_env = {
+            **os.environ,
+            "DATABASE_URL": isolated_url.render_as_string(hide_password=False),
+        }
+        for migration_args in [("upgrade", "head"), ("upgrade", "head"), ("check",)]:
+            subprocess.run(
+                [sys.executable, "-m", "alembic", "-c", "alembic.ini", *migration_args],
+                cwd=API_DIR,
+                env=migration_env,
+                check=True,
+            )
+
+        yield isolated_engine, schema_name
+    finally:
+        isolated_engine.dispose()
+        if schema_created:
+            with admin_engine.begin() as connection:
+                connection.execute(DropSchema(schema_name, cascade=True))
+        admin_engine.dispose()
+
+
+@pytest.mark.postgres
+def test_migrated_postgres_supports_plant_observation_workflow(
+    postgres_schema: tuple[Engine, str],
+) -> None:
+    engine, schema_name = postgres_schema
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT current_schema()")).scalar_one() == schema_name
+
+    inspector = inspect(engine)
+    assert {
+        "plants",
+        "observations",
+        "media_assets",
+        "ai_analyses",
+        "human_reviews",
+    }.issubset(inspector.get_table_names(schema=schema_name))
+    analysis_columns = inspector.get_columns("ai_analyses", schema=schema_name)
+    result_column = next(column for column in analysis_columns if column["name"] == "result_json")
+    assert isinstance(result_column["type"], JSONB)
+
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def override_get_db() -> Generator[Session, None, None]:
+        with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            plant_response = client.post("/api/v1/plants", json={"name": "Postgres fern"})
+            assert plant_response.status_code == 201
+            plant_id = plant_response.json()["id"]
+
+            observation_response = client.post(
+                "/api/v1/observations",
+                json={
+                    "plant_id": plant_id,
+                    "observed_at": "2026-12-21T08:30:00Z",
+                    "note": "New leaves",
+                },
+            )
+            assert observation_response.status_code == 201
+            observation_id = observation_response.json()["id"]
+
+            history = client.get(f"/api/v1/observations?plant_id={plant_id}&limit=5")
+            assert history.status_code == 200
+            assert [row["id"] for row in history.json()] == [observation_id]
+
+            updated = client.patch(
+                f"/api/v1/observations/{observation_id}", json={"note": "Two new leaves"}
+            )
+            assert updated.status_code == 200
+
+            archived = client.post(f"/api/v1/plants/{plant_id}/archive")
+            assert archived.status_code == 200
+            assert archived.json()["archived_at"] is not None
+            assert client.get("/api/v1/plants").json() == []
+            history_after_archive = client.get(f"/api/v1/observations?plant_id={plant_id}")
+            assert history_after_archive.json()[0]["note"] == "Two new leaves"
+
+        with session_factory() as session:
+            assert session.get(Plant, UUID(plant_id)).archived_at is not None
+            saved_observation = session.scalars(
+                select(Observation).where(Observation.plant_id == UUID(plant_id))
+            ).one()
+            assert saved_observation.note == "Two new leaves"
+    finally:
+        app.dependency_overrides.clear()

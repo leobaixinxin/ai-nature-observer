@@ -48,6 +48,21 @@ async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit
   return schema.parse(await response.json());
 }
 
+export async function getPlant(plantId: string, signal?: AbortSignal): Promise<Plant | null> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/plants/${encodeURIComponent(plantId)}`, {
+    signal,
+    cache: "no-store",
+  });
+
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(detail || `API request failed with status ${response.status}`);
+  }
+
+  return plantSchema.parse(await response.json());
+}
+
 export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   const response = await fetch(`${apiBaseUrl}/api/v1/health`, { signal });
 
@@ -80,6 +95,13 @@ export function getObservations(plantId?: string, signal?: AbortSignal): Promise
   const query = plantId ? `?plant_id=${encodeURIComponent(plantId)}` : "";
   return request(`/api/v1/observations${query}`, z.array(observationSchema), {
     signal,
+    cache: "no-store",
+  });
+}
+
+export function getRecentObservations(plantId: string, limit = 5): Promise<Observation[]> {
+  const query = new URLSearchParams({ plant_id: plantId, limit: String(limit) });
+  return request(`/api/v1/observations?${query}`, z.array(observationSchema), {
     cache: "no-store",
   });
 }

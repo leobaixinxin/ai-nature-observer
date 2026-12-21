@@ -11,7 +11,7 @@ The current implementation includes:
 - PostgreSQL through Docker Compose.
 - SQLAlchemy models and an Alembic migration for plants, observations, media assets, AI analyses, and human reviews.
 - Plant and observation CRUD APIs with repository and service layers.
-- Plant management and observation recording pages connected to the FastAPI API.
+- Plant management, plant detail with recent history, and observation recording pages connected to the FastAPI API.
 - Frontend type checking, linting, and Vitest configuration.
 - Backend pytest and Ruff configuration.
 - GitHub Actions checks for frontend and backend.
@@ -66,6 +66,18 @@ pnpm --dir apps/web build
 uv run --project services/api --directory services/api pytest
 uv run --project services/api --directory services/api ruff check .
 ```
+
+The default backend test run uses SQLite and skips the PostgreSQL integration test when
+`TEST_DATABASE_URL` is unset. To run it against a local PostgreSQL server, set
+`TEST_DATABASE_URL` to a PostgreSQL connection URL, then run:
+
+```powershell
+uv run --project services/api --directory services/api pytest -m postgres
+```
+
+The test account needs permission to create schemas. The test creates a uniquely named
+schema, applies the Alembic migration twice, exercises the API against PostgreSQL, and
+removes the schema afterward. GitHub Actions runs this test with its own PostgreSQL service.
 
 ## Next phase
 

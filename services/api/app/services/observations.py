@@ -18,8 +18,10 @@ class ObservationService:
         self.repository = repository or ObservationRepository()
         self.plant_repository = plant_repository or PlantRepository()
 
-    def list(self, session: Session, plant_id: UUID | None = None) -> list[Observation]:
-        return self.repository.list(session, plant_id=plant_id)
+    def list(
+        self, session: Session, plant_id: UUID | None = None, limit: int | None = None
+    ) -> list[Observation]:
+        return self.repository.list(session, plant_id=plant_id, limit=limit)
 
     def get(self, session: Session, observation_id: UUID) -> Observation:
         observation = self.repository.get(session, observation_id)

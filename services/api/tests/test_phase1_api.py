@@ -91,3 +91,28 @@ def test_observation_requires_active_plant_and_can_be_updated() -> None:
         assert rejected.status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_recent_observations_are_limited_to_one_plant_and_remain_after_archive() -> None:
+    client = make_client()
+    try:
+        plant = client.post("/api/v1/plants", json={"name": "Fern"}).json()
+        other = client.post("/api/v1/plants", json={"name": "Ginkgo"}).json()
+        for day, plant_id in [(1, plant["id"]), (2, other["id"]), (3, plant["id"])]:
+            response = client.post(
+                "/api/v1/observations",
+                json={
+                    "plant_id": plant_id,
+                    "observed_at": f"2026-12-{day:02d}T08:30:00Z",
+                    "note": f"Day {day}",
+                },
+            )
+            assert response.status_code == 201
+
+        client.post(f"/api/v1/plants/{plant['id']}/archive")
+        recent = client.get(f"/api/v1/observations?plant_id={plant['id']}&limit=1")
+        assert recent.status_code == 200
+        assert [item["note"] for item in recent.json()] == ["Day 3"]
+        assert client.get(f"/api/v1/observations?plant_id={plant['id']}&limit=0").status_code == 422
+    finally:
+        app.dependency_overrides.clear()

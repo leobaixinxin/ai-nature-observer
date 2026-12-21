@@ -31,9 +31,11 @@ export default function ObservationsPage() {
       setPlants(loadedPlants);
       setObservations(loadedObservations);
       const active = loadedPlants.filter((plant) => !plant.archived_at);
-      setPlantId((current) =>
-        active.some((plant) => plant.id === current) ? current : active[0]?.id ?? "",
-      );
+      setPlantId((current) => {
+        if (active.some((plant) => plant.id === current)) return current;
+        const requested = new URLSearchParams(window.location.search).get("plant_id");
+        return active.find((plant) => plant.id === requested)?.id ?? active[0]?.id ?? "";
+      });
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to load observations");
@@ -115,7 +117,9 @@ export default function ObservationsPage() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-semibold text-slate-900">
-                    {plantsById.get(observation.plant_id)?.name ?? "Unknown plant"}
+                    <Link className="hover:text-forest-700 hover:underline" href={`/plants/${observation.plant_id}`}>
+                      {plantsById.get(observation.plant_id)?.name ?? "Unknown plant"}
+                    </Link>
                     {plantsById.get(observation.plant_id)?.archived_at && (
                       <span className="ml-2 text-xs font-normal text-slate-500">Archived</span>
                     )}

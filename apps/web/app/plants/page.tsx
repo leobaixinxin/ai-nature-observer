@@ -93,7 +93,11 @@ export default function PlantsPage() {
           {plants.map((plant) => (
             <article className="flex items-start justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" key={plant.id}>
               <div>
-                <h2 className="text-lg font-semibold text-slate-900">{plant.name}</h2>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  <Link className="hover:text-forest-700 hover:underline" href={`/plants/${plant.id}`}>
+                    {plant.name}
+                  </Link>
+                </h2>
                 {plant.species && <p className="mt-1 text-sm italic text-slate-500">{plant.species}</p>}
                 {plant.description && <p className="mt-2 text-sm text-slate-600">{plant.description}</p>}
               </div>

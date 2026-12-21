@@ -22,6 +22,7 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["postgres: integration tests against an isolated PostgreSQL schema"]
 
 [tool.ruff]
 line-length = 100
