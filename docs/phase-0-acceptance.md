@@ -14,5 +14,6 @@ Verified locally on 2026-12-21 (Windows, Docker Desktop).
 | Secrets | Local `.env` and generated build files are ignored by Git. |
 
 The API reads the repository root `.env` even when started from `services/api`. Run the production build while the development server is stopped because both commands write to `.next`.
+The local database URL uses `127.0.0.1`: on this Windows host, resolving `localhost` tried an unavailable IPv6 listener and delayed the first database connection by about five seconds.
 
 This verifies the foundation only. Phase 1 data tables and business APIs have not been implemented.

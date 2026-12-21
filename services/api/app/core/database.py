@@ -14,7 +14,7 @@ def create_database_engine() -> Engine | None:
     database_url = get_settings().database_url
     if not database_url:
         return None
-    return create_engine(database_url, pool_pre_ping=True)
+    return create_engine(database_url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
 
 
 engine = create_database_engine()
