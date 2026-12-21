@@ -1,6 +1,6 @@
 # Architecture
 
-## Phase 0
+## Phase 1
 
 AI Nature Observer is a monorepo with a Next.js web application, a FastAPI API service, and PostgreSQL as the persistence service.
 
@@ -16,13 +16,15 @@ The browser only talks to the application API. Future model-provider calls remai
 ## Boundaries
 
 - `apps/web`: dashboard UI, client-side API boundary, and frontend tests.
-- `services/api`: HTTP API, configuration, database connection, and future domain services.
+- `services/api`: HTTP API, configuration, SQLAlchemy models, Alembic migrations, repositories, and domain services.
 - `packages/contracts`: shared machine-readable contracts when business payloads are introduced.
 - `evaluation`: datasets and model evaluation artifacts.
 - `docs`: architecture and product decisions.
 
-## Phase 0 decisions
+## Phase 1 decisions
 
 - Docker Compose runs PostgreSQL only; frontend and API run locally for fast development.
-- The API exposes `/api/v1/health` as the first operational endpoint.
-- No business tables are created until the Phase 1 data model is implemented.
+- The API exposes `/api/v1/health`, plant CRUD, and observation CRUD.
+- PostgreSQL is accessed through SQLAlchemy `Session` dependency injection.
+- Plant archive is a soft state; observation history is retained.
+- The browser calls the API through `apps/web/lib/api-client.ts`; it never calls PostgreSQL directly.

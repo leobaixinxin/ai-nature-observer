@@ -11,3 +11,23 @@ The web application calls the FastAPI API rather than a model provider directly.
 ## 2026-12-19: PostgreSQL through Compose
 
 PostgreSQL runs as a Compose service with a health check and a named volume. The API reads its connection string from environment configuration; no credentials are committed to the repository.
+
+## 2026-12-21: Phase 1 relational model
+
+Plant observations have relational ownership and chronological queries, so Phase 1 uses normalized PostgreSQL tables with UUID keys, explicit foreign keys, and an index on `(plant_id, observed_at)`. This preserves history and leaves the model ready for media, AI analysis, and human review.
+
+## 2026-12-21: Plant archive behavior
+
+Plants are archived with `archived_at` instead of deleted. Archived plants disappear from the default list and cannot receive new observations, while existing observation history remains queryable.
+
+## 2026-12-21: Database outage response
+
+Business requests check out a database connection before querying. If PostgreSQL is unavailable, the API returns `503` with `Database unavailable` instead of an unhandled `500`. Compose restarts the database container after Docker restarts to reduce local development outages.
+
+## 2026-12-21: Dashboard observation count
+
+The dashboard reads observations from the API on each request and displays the actual count. API failures are shown as unavailable rather than zero. The Next.js server uses its own API address because `localhost` can resolve to IPv6 on Windows while the local API listens on IPv4.
+
+## 2026-12-21: Archived plant names in observation history
+
+Observation history includes records belonging to archived plants. The history page requests both active and archived plants so names remain visible, while the new observation form filters archived plants out. The default plant list continues to show active plants only.

@@ -2,14 +2,16 @@
 
 AI Nature Observer is a production-minded nature observation platform. The MVP starts with plant image observations and separates observed facts, model hypotheses, and human corrections.
 
-## Phase 0
+## Phase 1
 
-The foundation includes:
+The current implementation includes:
 
 - Next.js App Router + TypeScript + Tailwind CSS dashboard.
 - FastAPI + Pydantic Settings API.
 - PostgreSQL through Docker Compose.
-- SQLAlchemy database engine and Alembic migration location, without business tables yet.
+- SQLAlchemy models and an Alembic migration for plants, observations, media assets, AI analyses, and human reviews.
+- Plant and observation CRUD APIs with repository and service layers.
+- Plant management and observation recording pages connected to the FastAPI API.
 - Frontend type checking, linting, and Vitest configuration.
 - Backend pytest and Ruff configuration.
 - GitHub Actions checks for frontend and backend.
@@ -31,6 +33,7 @@ Copy-Item .env.example .env
 pnpm install
 uv sync --project services/api --dev
 docker compose up -d postgres
+uv run --project services/api --directory services/api alembic -c alembic.ini upgrade head
 ```
 
 If `python` still points to an older interpreter on Windows, use `py -3.12` or configure `uv` with Python 3.12. The API package itself declares `requires-python = ">=3.12"`.
@@ -50,6 +53,8 @@ pnpm --dir apps/web dev
 ```
 
 Open `http://localhost:3000`. The API health endpoint is `http://localhost:8000/api/v1/health`.
+The dashboard loads observation counts from the API on the Next.js server. Set `API_INTERNAL_BASE_URL` to an address that the Next.js server can reach; local Windows development uses `http://127.0.0.1:8000`.
+The PostgreSQL container uses `restart: unless-stopped` so it returns after Docker Desktop restarts. If the API reports `Database unavailable`, check `docker compose ps` and start the database with `docker compose up -d postgres`.
 
 ## Checks
 
@@ -64,4 +69,4 @@ uv run --project services/api --directory services/api ruff check .
 
 ## Next phase
 
-Phase 1 should add the initial PostgreSQL schema, Alembic revision, repository/service boundaries, and API integration tests for plants and observations.
+Phase 2 should add image upload validation, storage, media metadata, and observation detail previews.

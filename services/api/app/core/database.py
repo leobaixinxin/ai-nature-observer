@@ -1,9 +1,11 @@
 import logging
 from collections.abc import Generator
 
+from fastapi import HTTPException, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
@@ -14,7 +16,8 @@ def create_database_engine() -> Engine | None:
     database_url = get_settings().database_url
     if not database_url:
         return None
-    return create_engine(database_url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+    connect_args = {"connect_timeout": 5} if database_url.startswith("postgresql") else {}
+    return create_engine(database_url, pool_pre_ping=True, connect_args=connect_args)
 
 
 engine = create_database_engine()
@@ -32,8 +35,20 @@ def check_database_connection() -> bool:
     return True
 
 
-def get_db() -> Generator[object, None, None]:
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False) if engine else None
+
+
+def get_db() -> Generator[Session, None, None]:
     if engine is None:
         raise RuntimeError("Database is not configured")
-    with engine.connect() as connection:
-        yield connection
+    session_factory = SessionLocal or sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with session_factory() as session:
+        try:
+            session.connection()
+        except SQLAlchemyError as exc:
+            logger.warning("Database connection unavailable", exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database unavailable",
+            ) from exc
+        yield session

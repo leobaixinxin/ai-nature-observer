@@ -1,10 +1,31 @@
-const metrics = [
-  { label: "Observations", value: "0", note: "No records yet" },
-  { label: "Awaiting review", value: "0", note: "Human confirmation queue" },
-  { label: "Latest analysis", value: "Ready", note: "Provider not configured" },
-];
+import Link from "next/link";
 
-export default function DashboardPage() {
+import { getObservations } from "../lib/api-client";
+
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
+  let observationCount: number | null = null;
+  try {
+    observationCount = (await getObservations()).length;
+  } catch (error) {
+    console.error("Unable to load dashboard observations", error);
+  }
+
+  const metrics = [
+    {
+      label: "Observations",
+      value: observationCount === null ? "Unavailable" : String(observationCount),
+      note: observationCount === null
+        ? "Could not load records"
+        : observationCount === 0
+          ? "No records yet"
+          : "Recorded observations",
+    },
+    { label: "Awaiting review", value: "—", note: "Available in a later phase" },
+    { label: "Latest analysis", value: "—", note: "Available in a later phase" },
+  ];
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-forest-50 via-white to-emerald-50 px-6 py-10 sm:px-10">
       <div className="mx-auto max-w-6xl">
@@ -16,9 +37,9 @@ export default function DashboardPage() {
               A reliable workspace for recording nature observations, reviewing AI hypotheses, and keeping human judgment traceable.
             </p>
           </div>
-          <button className="rounded-full bg-forest-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-forest-700" type="button">
+          <Link className="rounded-full bg-forest-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-forest-700" href="/observations">
             New observation
-          </button>
+          </Link>
         </header>
 
         <section aria-label="Observation metrics" className="mt-8 grid gap-4 md:grid-cols-3">
@@ -31,11 +52,16 @@ export default function DashboardPage() {
           ))}
         </section>
 
+        <div className="mt-8 flex gap-4 text-sm font-semibold text-forest-600">
+          <Link href="/plants">Manage plants →</Link>
+          <Link href="/observations">View observations →</Link>
+        </div>
+
         <section className="mt-8 rounded-2xl border border-dashed border-forest-600/30 bg-white/60 p-8">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-forest-600">Phase 0 foundation</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-forest-600">Phase 1 workspace</p>
           <h2 className="mt-3 text-2xl font-semibold text-slate-900">Your observation workspace is ready to grow.</h2>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">
-            Plant records, image uploads, and model analysis arrive in later phases. This dashboard intentionally contains no fabricated observations.
+            Plant records and observation history are connected to the API. Image uploads and model analysis arrive in later phases.
           </p>
         </section>
       </div>
