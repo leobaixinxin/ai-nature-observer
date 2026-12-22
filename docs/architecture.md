@@ -34,3 +34,11 @@ The browser only talks to the application API. Future model-provider calls remai
 The API authenticates a browser session using a server stored token digest and an HttpOnly cookie. Plants belong to a user; observations and media inherit that ownership through their plant. Every plant, observation, and media query filters by the authenticated user. The Next.js server forwards the browser cookie when rendering detail pages.
 
 Uploaded images are decoded and validated by the API, then stored in a private local directory. PostgreSQL stores media metadata and a generated storage key. Image bytes are served only through an authenticated API route after ownership is checked. The browser never receives a filesystem path.
+
+## Phase 3
+
+The observation analysis route calls `AnalysisService`, which loads owned image bytes from
+private storage, builds the versioned prompt, and invokes the configured `AIProvider`.
+`OpenAIProvider` and `MockProvider` share the same interface. The service validates provider
+content with the Pydantic observation schema before saving `AIAnalysis`; failed calls remain
+queryable with an explicit failure status and code.

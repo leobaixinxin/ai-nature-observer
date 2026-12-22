@@ -47,11 +47,49 @@ const mediaSchema = z.object({
   created_at: z.string(),
 });
 
+const observedFeatureSchema = z.object({
+  feature: z.string(),
+  value: z.string(),
+  evidence: z.string(),
+});
+
+const hypothesisSchema = z.object({
+  label: z.string(),
+  reason: z.string(),
+  confidence_score: z.number(),
+});
+
+const observationAnalysisSchema = z.object({
+  summary: z.string(),
+  observed_features: z.array(observedFeatureSchema),
+  hypotheses: z.array(hypothesisSchema),
+  uncertainties: z.array(z.string()),
+  suggested_actions: z.array(z.string()),
+  needs_human_review: z.boolean(),
+});
+
+const aiAnalysisSchema = z.object({
+  id: z.string().uuid(),
+  observation_id: z.string().uuid(),
+  provider: z.string(),
+  model_name: z.string(),
+  prompt_version: z.string(),
+  status: z.enum(["processing", "succeeded", "failed"]),
+  result: observationAnalysisSchema.nullable(),
+  raw_response: z.record(z.unknown()).nullable(),
+  latency_ms: z.number().int().nonnegative().nullable(),
+  input_tokens: z.number().int().nonnegative().nullable(),
+  output_tokens: z.number().int().nonnegative().nullable(),
+  error_code: z.string().nullable(),
+  created_at: z.string(),
+});
+
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 export type Plant = z.infer<typeof plantSchema>;
 export type Observation = z.infer<typeof observationSchema>;
 export type User = z.infer<typeof userSchema>;
 export type MediaAsset = z.infer<typeof mediaSchema>;
+export type AIAnalysis = z.infer<typeof aiAnalysisSchema>;
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
@@ -200,8 +238,26 @@ export function getMedia(observationId: string, cookieHeader?: string): Promise<
   );
 }
 
+export function getAnalyses(observationId: string, cookieHeader?: string): Promise<AIAnalysis[]> {
+  return request(
+    `/api/v1/observations/${encodeURIComponent(observationId)}/analyses`,
+    z.array(aiAnalysisSchema),
+    {
+      cache: "no-store",
+      headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+    },
+  );
+}
+
+export function analyzeObservation(observationId: string): Promise<AIAnalysis> {
+  return request(`/api/v1/observations/${encodeURIComponent(observationId)}/analyze`, aiAnalysisSchema, {
+    method: "POST",
+  });
+}
+
 export function mediaContentUrl(mediaId: string): string {
-  return `${apiBaseUrl}/api/v1/media/${encodeURIComponent(mediaId)}/content`;
+  const publicApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+  return `${publicApiBaseUrl}/api/v1/media/${encodeURIComponent(mediaId)}/content`;
 }
 
 export async function uploadMedia(observationId: string, file: File): Promise<MediaAsset> {

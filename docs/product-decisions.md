@@ -46,6 +46,26 @@ Image access needs a user identity, so Phase 2 adds local username and password 
 
 The observation form accepts an optional image so the upload entry point is visible before a record exists. The client creates the observation first because media belongs to an observation. If upload fails, it keeps the observation and shows a link to its detail page for retry.
 
+On an existing observation, the **Upload image** button opens the file picker and uploads the selected image immediately. The button shows progress and the same file can be selected again after a failed upload. This keeps adding an image to one user action while preserving explicit feedback for failures.
+
 ## 2026-12-21: Private local image storage
 
 The API stores validated original images in a private directory using generated names. The database stores metadata and the storage key, and the content route checks ownership before opening a file. Upload writes the file before committing metadata and removes it if the database write fails. Delete commits the row removal before unlinking the file, avoiding a record that points to a missing file if cleanup fails. A failed cleanup is reported explicitly and logged so it can be reconciled.
+
+## 2026-12-21: Phase 3 provider and result handling
+
+Analysis runs through a server-side provider interface so the browser never receives an AI
+API key and tests can use a deterministic mock. The service writes `processing` before the
+provider call, validates returned JSON with Pydantic, and then writes either `succeeded` or
+`failed`. This preserves an auditable call record and prevents malformed model output from
+being presented as a successful observation.
+
+## 2026-12-22: cc-switch Responses route for local analysis
+
+The selected cc-switch supplier speaks the Responses API. The backend therefore supports
+both Responses and Chat Completions wire formats, selected by environment configuration.
+Local development targets cc-switch's active localhost route so cc-switch supplies the
+upstream credential; the app keeps only a local placeholder Bearer value. Direct calls to
+the supplier address returned `INVALID_API_KEY` with the app's prior key, while the local
+route completed a schema-valid image analysis. This dependency on the running cc-switch
+process is limited to this local configuration.

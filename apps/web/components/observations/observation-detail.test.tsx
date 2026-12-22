@@ -55,4 +55,15 @@ describe("observation detail", () => {
     );
     expect(html).toContain("No images uploaded yet.");
   });
+
+  it("offers one upload button that opens the file picker", () => {
+    const html = renderToStaticMarkup(
+      <ObservationDetail observation={observation} plant={plant} initialMedia={[]} username="garden_user" />,
+    );
+
+    expect(html).toContain('aria-label="Select image to upload"');
+    expect(html).toContain('type="file"');
+    expect(html).toContain("Upload image</button>");
+    expect(html).not.toContain("Choose image");
+  });
 });

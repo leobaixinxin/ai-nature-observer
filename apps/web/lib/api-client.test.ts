@@ -1,8 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 describe("API client foundation", () => {
   it("keeps the backend base URL server-configurable", () => {
     expect(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").toContain("http");
+  });
+
+  it("uses the public API address for image URLs in server-rendered markup", async () => {
+    vi.stubEnv("API_INTERNAL_BASE_URL", "http://127.0.0.1:8000");
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://localhost:8000");
+    try {
+      const { mediaContentUrl } = await import("./api-client");
+      expect(mediaContentUrl("image-id")).toBe("http://localhost:8000/api/v1/media/image-id/content");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("validates plant list responses", async () => {

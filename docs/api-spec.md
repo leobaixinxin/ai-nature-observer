@@ -74,3 +74,22 @@ The first account registered in local development claims existing Phase 1 plants
 | DELETE | `/media/{id}` | Delete image metadata and file |
 
 Uploads accept JPEG, PNG, and WebP, up to 10 MiB and 20 million pixels. The declared MIME type must match the decoded format. Unsupported types return `415`, oversized files return `413`, and corrupt or mismatched content returns `422`. The API creates a random storage key and does not accept a client path. Every image route checks ownership through the observation's plant before returning data. A successful deletion returns `204`; a missing or inaccessible image returns `404`.
+
+## AI analysis
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/observations/{id}/analyze` | Analyze all uploaded images synchronously |
+| GET | `/analyses/{id}` | Read one analysis |
+| GET | `/observations/{id}/analyses` | List analysis history, newest first |
+
+The response status is `processing`, `succeeded`, or `failed`. Successful responses include
+a validated `result` with observed features, hypotheses, uncertainties, and suggested
+actions. Hypothesis confidence scores are model scores and are not calibrated probabilities.
+Failed provider calls are persisted with an `error_code` and do not return a successful
+result. The provider is selected by the server-only `AI_PROVIDER` setting (`mock` by default,
+or `openai` with `OPENAI_API_KEY`).
+
+`AI_WIRE_API` selects `chat_completions` or `responses`. For a cc-switch provider configured
+with `wire_api = "responses"`, set `AI_WIRE_API=responses` and point `OPENAI_BASE_URL` to its
+active local route.

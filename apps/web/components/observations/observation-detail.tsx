@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useRef, useState } from "react";
+import { ChangeEvent, useRef, useState } from "react";
 
 import { LogoutButton } from "../logout-button";
 import {
   deleteMedia,
+  analyzeObservation,
+  AIAnalysis,
   mediaContentUrl,
   MediaAsset,
   Observation,
@@ -20,19 +22,23 @@ type ObservationDetailProps = {
   observation: Observation;
   plant: Plant;
   initialMedia: MediaAsset[];
+  initialAnalyses?: AIAnalysis[];
   username: string;
 };
 
-export function ObservationDetail({ observation, plant, initialMedia, username }: ObservationDetailProps) {
+export function ObservationDetail({ observation, plant, initialMedia, initialAnalyses = [], username }: ObservationDetailProps) {
   const [media, setMedia] = useState(initialMedia);
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
+  const [analyses, setAnalyses] = useState(initialAnalyses);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function uploadSelectedImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    // Reset immediately so selecting the same file again works after a failed upload.
+    event.currentTarget.value = "";
     if (!file) return;
     if (!allowedTypes.has(file.type)) {
       setError("Choose a JPEG, PNG, or WebP image.");
@@ -47,8 +53,6 @@ export function ObservationDetail({ observation, plant, initialMedia, username }
     try {
       const uploaded = await uploadMedia(observation.id, file);
       setMedia((current) => [uploaded, ...current]);
-      setFile(null);
-      if (inputRef.current) inputRef.current.value = "";
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Upload failed");
     } finally {
@@ -63,6 +67,19 @@ export function ObservationDetail({ observation, plant, initialMedia, username }
       setMedia((current) => current.filter((item) => item.id !== mediaId));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Delete failed");
+    }
+  }
+
+  async function runAnalysis() {
+    setAnalysisBusy(true);
+    setError(null);
+    try {
+      const analysis = await analyzeObservation(observation.id);
+      setAnalyses((current) => [analysis, ...current]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Analysis failed");
+    } finally {
+      setAnalysisBusy(false);
     }
   }
 
@@ -87,15 +104,12 @@ export function ObservationDetail({ observation, plant, initialMedia, username }
         <section aria-labelledby="observation-images" className="mt-8">
           <h2 className="text-2xl font-semibold text-slate-900" id="observation-images">Images</h2>
           <p className="mt-2 text-sm text-slate-600">Upload JPEG, PNG, or WebP images up to 10 MB each.</p>
-          <form className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5" onSubmit={submit}>
-            <label className="grid gap-2 text-sm font-medium text-slate-700">
-              Choose image
-              <input ref={inputRef} accept="image/jpeg,image/png,image/webp" className="max-w-full text-sm" type="file" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-            </label>
-            <button className="rounded-full bg-forest-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" disabled={!file || busy} type="submit">
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5">
+            <input ref={inputRef} accept="image/jpeg,image/png,image/webp" aria-label="Select image to upload" className="hidden" type="file" onChange={(event) => void uploadSelectedImage(event)} />
+            <button className="rounded-full bg-forest-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" disabled={busy} onClick={() => inputRef.current?.click()} type="button">
               {busy ? "Uploading…" : "Upload image"}
             </button>
-          </form>
+          </div>
           {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
           {media.length === 0 ? (
             <p className="mt-5 rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No images uploaded yet.</p>
@@ -117,6 +131,44 @@ export function ObservationDetail({ observation, plant, initialMedia, username }
                 </li>
               ))}
             </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="observation-analysis" className="mt-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-semibold text-slate-900" id="observation-analysis">AI analysis</h2>
+              <p className="mt-2 text-sm text-slate-600">The model output is a hypothesis and needs human review.</p>
+            </div>
+            <button className="rounded-full bg-forest-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" disabled={media.length === 0 || analysisBusy} onClick={() => void runAnalysis()} type="button">
+              {analysisBusy ? "Analyzing..." : "Analyze images"}
+            </button>
+          </div>
+          {analyses.length === 0 ? (
+            <p className="mt-5 rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No analysis yet. Upload an image and run an analysis.</p>
+          ) : (
+            <div className="mt-5 grid gap-4">
+              {analyses.map((analysis) => (
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" key={analysis.id}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-semibold text-slate-900">{analysis.status === "succeeded" ? "Analysis result" : `Analysis ${analysis.status}`}</p>
+                    <span className="text-xs text-slate-500">{analysis.provider} / {analysis.model_name} · {analysis.latency_ms ?? "—"} ms</span>
+                  </div>
+                  {analysis.status === "failed" ? (
+                    <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Unable to analyze this image ({analysis.error_code ?? "unknown_error"}).</p>
+                  ) : analysis.result && (
+                    <div className="mt-3 grid gap-3 text-sm text-slate-700">
+                      <p>{analysis.result.summary}</p>
+                      {analysis.result.observed_features.length > 0 && <div><p className="font-semibold">Observed features</p><ul className="mt-1 list-disc pl-5">{analysis.result.observed_features.map((feature) => <li key={`${feature.feature}-${feature.value}`}>{feature.feature}: {feature.value} ({feature.evidence})</li>)}</ul></div>}
+                      {analysis.result.hypotheses.length > 0 && <div><p className="font-semibold">Hypotheses</p><ul className="mt-1 list-disc pl-5">{analysis.result.hypotheses.map((hypothesis) => <li key={hypothesis.label}>{hypothesis.label}: {hypothesis.reason} (model score {hypothesis.confidence_score})</li>)}</ul></div>}
+                      {analysis.result.uncertainties.length > 0 && <div><p className="font-semibold">Uncertainties</p><ul className="mt-1 list-disc pl-5">{analysis.result.uncertainties.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                      {analysis.result.suggested_actions.length > 0 && <div><p className="font-semibold">Suggested actions</p><ul className="mt-1 list-disc pl-5">{analysis.result.suggested_actions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                      {analysis.result.needs_human_review && <p className="rounded-lg bg-amber-50 p-3 text-amber-800">Human review is required before treating this hypothesis as confirmed.</p>}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
           )}
         </section>
       </div>

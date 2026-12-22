@@ -2,7 +2,7 @@
 
 AI Nature Observer is a production-minded nature observation platform. The MVP starts with plant image observations and separates observed facts, model hypotheses, and human corrections.
 
-## Phases 1 and 2
+## Phases 1, 2, and 3
 
 The current implementation includes:
 
@@ -13,6 +13,8 @@ The current implementation includes:
 - Plant and observation CRUD APIs with repository and service layers.
 - Plant management, plant detail with recent history, and observation recording pages connected to the FastAPI API.
 - Account login, private image uploads, and observation detail previews.
+- Server-side multimodal analysis with OpenAI and deterministic Mock providers.
+- Validated structured analysis results, explicit failure states, and analysis history APIs.
 - Frontend type checking, linting, and Vitest configuration.
 - Backend pytest and Ruff configuration.
 - GitHub Actions checks for frontend and backend.
@@ -56,7 +58,7 @@ pnpm --dir apps/web dev
 Open `http://localhost:3000`. The API health endpoint is `http://localhost:8000/api/v1/health`.
 Create an account from the sign in page before using plants or observations. On a local Phase 1 database, the first account claims existing plants. Image files are stored under `var/media` by default; this directory is excluded from Git. Set `MEDIA_STORAGE_DIR` to choose a different private directory.
 Signed-in pages show the current username and a sign-out control in their header.
-To upload an image, open **Add observation and image** on the dashboard, select a plant and an image, then save. Existing observations have an **Upload image / View observation** link for adding more images.
+To upload an image, open **Add observation and image** on the dashboard, select a plant and an image, then save. Existing observations have an **Upload image / View observation** link for adding more images. On the observation page, click **Upload image** and select a file; uploading starts immediately.
 The dashboard loads observation counts from the API on the Next.js server. Set `API_INTERNAL_BASE_URL` to an address that the Next.js server can reach; local Windows development uses `http://127.0.0.1:8000`.
 The PostgreSQL container uses `restart: unless-stopped` so it returns after Docker Desktop restarts. If the API reports `Database unavailable`, check `docker compose ps` and start the database with `docker compose up -d postgres`.
 
@@ -83,6 +85,24 @@ The test account needs permission to create schemas. The test creates a uniquely
 schema, applies the Alembic migration twice, exercises the API against PostgreSQL, and
 removes the schema afterward. GitHub Actions runs this test with its own PostgreSQL service.
 
-## Next phase
+## AI provider configuration
 
-Phase 3 adds multimodal image analysis with a provider abstraction and structured outputs.
+The default `AI_PROVIDER=mock` makes local development and automated tests independent of
+paid model APIs. Set `AI_PROVIDER=openai` and provide `OPENAI_API_KEY` to use the OpenAI
+multimodal provider. The key is read only by the FastAPI service and is never sent to the
+browser.
+
+For the cc-switch Codex local route shown in the provider settings, keep cc-switch running
+and set these values in the root `.env`:
+
+```env
+AI_PROVIDER=openai
+AI_MODEL=gpt-6-sol
+AI_WIRE_API=responses
+OPENAI_BASE_URL=http://127.0.0.1:15721
+OPENAI_API_KEY=cc-switch-local
+```
+
+The local route applies the active cc-switch provider credentials. Its port can change with
+cc-switch settings. The application uses the Responses endpoint in this mode; a provider
+configured for Chat Completions should use `AI_WIRE_API=chat_completions` instead.
