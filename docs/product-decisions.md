@@ -69,3 +69,9 @@ upstream credential; the app keeps only a local placeholder Bearer value. Direct
 the supplier address returned `INVALID_API_KEY` with the app's prior key, while the local
 route completed a schema-valid image analysis. This dependency on the running cc-switch
 process is limited to this local configuration.
+
+## 2026-12-22: Phase 4 human review
+
+An analysis remains an immutable model hypothesis. Its `observed_features` are model descriptions of visible image evidence, not verified facts. `hypotheses` are candidate identifications, and `confidence_score` is an uncalibrated model score. Review decisions are appended to `human_reviews` with the reviewer, time, status, optional reason and a separate human label. Confirmation must select a model candidate; correction takes a human label and reason. Rejection needs a reason. Unable to determine records an explicit abstention. A later decision adds another row and never changes the analysis or earlier reviews.
+
+Review counts use the latest decision per analysis. `correction_events` counts all corrections, including ones superseded by a later review. This makes current workload and historical correction activity separately visible. The observation detail compares each human conclusion with the original model candidates and shows its full review history.

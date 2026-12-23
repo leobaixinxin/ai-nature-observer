@@ -21,3 +21,7 @@ All entities use UUID primary keys. Foreign keys use `RESTRICT` so historical ob
 Migration `0002_phase2_ownership` adds `users`, `auth_sessions`, and `plants.owner_id`. Session rows store only a SHA-256 digest of the random cookie token and an expiry time. A plant's observations and media are accessible only to its owner. `owner_id` remains nullable during migration so existing Phase 1 plants can be claimed by the first account registered in local development; new plants always receive an owner.
 
 Media files live outside the web public directory. `media_assets.storage_key` contains a generated basename, while `mime_type`, byte size, dimensions, checksum, and creation time remain queryable in PostgreSQL. Removing a media record precedes file cleanup so an interrupted cleanup cannot leave a database record pointing to a removed file.
+
+# Phase 4 review provenance
+
+`human_reviews.reviewer_id` references `users.id`. New reviews always record the reviewer. Legacy records without a traceable owner retain a null reviewer rather than being discarded during migration. Reviews are append only in the application. The owning plant determines which account may create or read a review. `corrected_result` stores `{ "label": "..." }` for confirmed and corrected decisions; rejected and unable to determine decisions leave it null. The analysis result remains unchanged.

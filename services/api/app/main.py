@@ -7,6 +7,7 @@ from app.api.v1.health import router as health_router
 from app.api.v1.media import router as media_router
 from app.api.v1.observations import router as observations_router
 from app.api.v1.plants import router as plants_router
+from app.api.v1.reviews import router as reviews_router
 from app.core.config import get_settings
 
 
@@ -26,6 +27,7 @@ def create_app() -> FastAPI:
     application.include_router(plants_router, prefix=settings.api_prefix)
     application.include_router(observations_router, prefix=settings.api_prefix)
     application.include_router(analyses_router, prefix=settings.api_prefix)
+    application.include_router(reviews_router, prefix=settings.api_prefix)
     return application
 
 

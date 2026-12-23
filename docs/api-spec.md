@@ -93,3 +93,10 @@ or `openai` with `OPENAI_API_KEY`).
 `AI_WIRE_API` selects `chat_completions` or `responses`. For a cc-switch provider configured
 with `wire_api = "responses"`, set `AI_WIRE_API=responses` and point `OPENAI_BASE_URL` to its
 active local route.
+# Phase 4 reviews
+
+- `POST /api/v1/analyses/{id}/reviews`: body `{ "status": "confirmed|corrected|rejected|unable_to_determine", "label"?: string, "reason"?: string }`. Confirmation requires a label matching a model candidate. Correction requires a label and reason. Rejection requires a reason. A successful request appends a review and returns 201. An analysis that has not succeeded returns 409.
+- `GET /api/v1/analyses/{id}/reviews`: all reviews in creation order.
+- `GET /api/v1/reviews/stats`: counts by latest review status, number of reviewed analyses and total historical correction events.
+
+All routes require an authenticated account. Analysis ownership follows its observation and plant. Other users receive 404 for analysis review routes.

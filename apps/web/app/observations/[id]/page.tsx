@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { ObservationDetail } from "../../../components/observations/observation-detail";
-import { getAnalyses, getMedia, getObservation, getPlant } from "../../../lib/api-client";
+import { getAnalyses, getMedia, getObservation, getPlant, getReviews, getReviewStats } from "../../../lib/api-client";
 import { requireServerUser } from "../../../lib/server-auth";
 
 export const dynamic = "force-dynamic";
@@ -21,5 +21,11 @@ export default async function ObservationDetailPage({ params }: { params: { id: 
   ]);
   if (plant === null) notFound();
 
-  return <ObservationDetail observation={observation} plant={plant} initialMedia={media} initialAnalyses={analyses} username={user.username} />;
+  const [reviewEntries, reviewStats] = await Promise.all([
+    Promise.all(analyses.map(async (analysis) => [analysis.id, await getReviews(analysis.id, cookieHeader)] as const)),
+    getReviewStats(cookieHeader),
+  ]);
+  const reviews = Object.fromEntries(reviewEntries);
+
+  return <ObservationDetail observation={observation} plant={plant} initialMedia={media} initialAnalyses={analyses} initialReviews={reviews} initialReviewStats={reviewStats} username={user.username} />;
 }

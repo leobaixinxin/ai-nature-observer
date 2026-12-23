@@ -137,10 +137,14 @@ class AIAnalysis(Base):
 
 class HumanReview(Base):
     __tablename__ = "human_reviews"
+    __table_args__ = (Index("ix_human_reviews_analysis_created", "analysis_id", "created_at"),)
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     analysis_id: Mapped[UUID] = mapped_column(
         ForeignKey("ai_analyses.id", ondelete="RESTRICT"), nullable=False
+    )
+    reviewer_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     corrected_result: Mapped[dict | None] = mapped_column(json_type, nullable=True)

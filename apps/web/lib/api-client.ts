@@ -84,12 +84,34 @@ const aiAnalysisSchema = z.object({
   created_at: z.string(),
 });
 
+const reviewStatusSchema = z.enum(["confirmed", "corrected", "rejected", "unable_to_determine"]);
+const reviewSchema = z.object({
+  id: z.string().uuid(),
+  analysis_id: z.string().uuid(),
+  reviewer_id: z.string().uuid().nullable(),
+  status: reviewStatusSchema,
+  corrected_result: z.object({ label: z.string() }).nullable(),
+  reason: z.string().nullable(),
+  created_at: z.string(),
+});
+const reviewStatsSchema = z.object({
+  reviewed_analyses: z.number().int().nonnegative(),
+  confirmed: z.number().int().nonnegative(),
+  corrected: z.number().int().nonnegative(),
+  rejected: z.number().int().nonnegative(),
+  unable_to_determine: z.number().int().nonnegative(),
+  correction_events: z.number().int().nonnegative(),
+});
+
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 export type Plant = z.infer<typeof plantSchema>;
 export type Observation = z.infer<typeof observationSchema>;
 export type User = z.infer<typeof userSchema>;
 export type MediaAsset = z.infer<typeof mediaSchema>;
 export type AIAnalysis = z.infer<typeof aiAnalysisSchema>;
+export type HumanReview = z.infer<typeof reviewSchema>;
+export type ReviewStats = z.infer<typeof reviewStatsSchema>;
+export type ReviewStatus = z.infer<typeof reviewStatusSchema>;
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
@@ -252,6 +274,30 @@ export function getAnalyses(observationId: string, cookieHeader?: string): Promi
 export function analyzeObservation(observationId: string): Promise<AIAnalysis> {
   return request(`/api/v1/observations/${encodeURIComponent(observationId)}/analyze`, aiAnalysisSchema, {
     method: "POST",
+  });
+}
+
+export function getReviews(analysisId: string, cookieHeader?: string): Promise<HumanReview[]> {
+  return request(`/api/v1/analyses/${encodeURIComponent(analysisId)}/reviews`, z.array(reviewSchema), {
+    cache: "no-store",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+  });
+}
+
+export function createReview(
+  analysisId: string,
+  payload: { status: ReviewStatus; label?: string; reason?: string },
+): Promise<HumanReview> {
+  return request(`/api/v1/analyses/${encodeURIComponent(analysisId)}/reviews`, reviewSchema, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getReviewStats(cookieHeader?: string): Promise<ReviewStats> {
+  return request("/api/v1/reviews/stats", reviewStatsSchema, {
+    cache: "no-store",
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
   });
 }
 

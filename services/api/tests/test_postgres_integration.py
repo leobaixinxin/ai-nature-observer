@@ -18,7 +18,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.api.v1.media import get_media_service
 from app.core.database import get_db
 from app.main import app
-from app.models import MediaAsset, Observation, Plant
+from app.models import AIAnalysis, HumanReview, MediaAsset, Observation, Plant
 from app.services.media import MediaService
 from app.storage.images import LocalImageStorage
 
@@ -172,5 +172,95 @@ def test_migrated_postgres_supports_plant_observation_workflow(
                 select(Observation).where(Observation.plant_id == UUID(plant_id))
             ).one()
             assert saved_observation.note == "Two new leaves"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.postgres
+def test_phase4_migration_and_review_history_on_postgres(
+    postgres_schema: tuple[Engine, str],
+) -> None:
+    engine, schema_name = postgres_schema
+    inspector = inspect(engine)
+    columns = inspector.get_columns("human_reviews", schema=schema_name)
+    assert "reviewer_id" in {column["name"] for column in columns}
+    indexes = inspector.get_indexes("human_reviews", schema=schema_name)
+    assert "ix_human_reviews_analysis_created" in {index["name"] for index in indexes}
+
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def override_get_db() -> Generator[Session, None, None]:
+        with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as owner, TestClient(app) as other:
+            registered = owner.post(
+                "/api/v1/auth/register",
+                json={"username": "review_owner", "password": "test-password-123"},
+            )
+            assert registered.status_code == 201
+            owner_id = registered.json()["id"]
+            plant = owner.post("/api/v1/plants", json={"name": "Fern"}).json()
+            observation = owner.post(
+                "/api/v1/observations",
+                json={"plant_id": plant["id"], "observed_at": "2026-12-21T08:30:00Z"},
+            ).json()
+            original = {
+                "summary": "A leaf is visible",
+                "observed_features": [],
+                "hypotheses": [{"label": "Fern", "reason": "Leaf shape", "confidence_score": 0.6}],
+                "uncertainties": ["Image is blurry"],
+                "suggested_actions": [],
+                "needs_human_review": True,
+            }
+            with session_factory() as session:
+                analysis = AIAnalysis(
+                    observation_id=UUID(observation["id"]),
+                    provider="mock",
+                    model_name="mock",
+                    prompt_version="v1",
+                    status="succeeded",
+                    result_json=original,
+                )
+                session.add(analysis)
+                session.commit()
+                analysis_id = str(analysis.id)
+
+            path = f"/api/v1/analyses/{analysis_id}/reviews"
+            assert (
+                owner.post(path, json={"status": "confirmed", "label": "Fern"}).status_code == 201
+            )
+            correction = owner.post(
+                path, json={"status": "corrected", "label": "Oak", "reason": "Leaf margin differs"}
+            )
+            assert correction.status_code == 201
+            assert correction.json()["reviewer_id"] == owner_id
+            assert [review["status"] for review in owner.get(path).json()] == [
+                "confirmed",
+                "corrected",
+            ]
+            assert owner.get(f"/api/v1/analyses/{analysis_id}").json()["result"] == original
+            stats = owner.get("/api/v1/reviews/stats").json()
+            assert (stats["reviewed_analyses"], stats["corrected"], stats["correction_events"]) == (
+                1,
+                1,
+                1,
+            )
+
+            assert (
+                other.post(
+                    "/api/v1/auth/register",
+                    json={"username": "review_other", "password": "test-password-456"},
+                ).status_code
+                == 201
+            )
+            assert other.get(path).status_code == 404
+            assert other.post(path, json={"status": "unable_to_determine"}).status_code == 404
+            with session_factory() as session:
+                assert len(session.scalars(select(HumanReview)).all()) == 2
+                saved = session.get(AIAnalysis, UUID(analysis_id))
+                assert saved is not None and saved.result_json == original
     finally:
         app.dependency_overrides.clear()

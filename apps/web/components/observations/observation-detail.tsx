@@ -4,14 +4,18 @@ import Link from "next/link";
 import { ChangeEvent, useRef, useState } from "react";
 
 import { LogoutButton } from "../logout-button";
+import { ReviewPanel } from "./review-panel";
 import {
   deleteMedia,
   analyzeObservation,
   AIAnalysis,
+  getReviewStats,
+  HumanReview,
   mediaContentUrl,
   MediaAsset,
   Observation,
   Plant,
+  ReviewStats,
   uploadMedia,
 } from "../../lib/api-client";
 
@@ -23,16 +27,25 @@ type ObservationDetailProps = {
   plant: Plant;
   initialMedia: MediaAsset[];
   initialAnalyses?: AIAnalysis[];
+  initialReviews?: Record<string, HumanReview[]>;
+  initialReviewStats?: ReviewStats;
   username: string;
 };
 
-export function ObservationDetail({ observation, plant, initialMedia, initialAnalyses = [], username }: ObservationDetailProps) {
+export function ObservationDetail({ observation, plant, initialMedia, initialAnalyses = [], initialReviews = {}, initialReviewStats, username }: ObservationDetailProps) {
   const [media, setMedia] = useState(initialMedia);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
   const [analyses, setAnalyses] = useState(initialAnalyses);
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [reviewStats, setReviewStats] = useState(initialReviewStats);
+
+  function refreshStats() {
+    void getReviewStats().then(setReviewStats).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : "Review statistics unavailable");
+    });
+  }
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function uploadSelectedImage(event: ChangeEvent<HTMLInputElement>) {
@@ -144,6 +157,7 @@ export function ObservationDetail({ observation, plant, initialMedia, initialAna
               {analysisBusy ? "Analyzing..." : "Analyze images"}
             </button>
           </div>
+          {reviewStats && <p className="mt-4 rounded-lg bg-white p-3 text-sm text-slate-700">Your reviews: {reviewStats.reviewed_analyses} analyses · {reviewStats.confirmed} confirmed · {reviewStats.corrected} corrected · {reviewStats.rejected} rejected · {reviewStats.unable_to_determine} undecided · {reviewStats.correction_events} correction events</p>}
           {analyses.length === 0 ? (
             <p className="mt-5 rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">No analysis yet. Upload an image and run an analysis.</p>
           ) : (
@@ -159,13 +173,15 @@ export function ObservationDetail({ observation, plant, initialMedia, initialAna
                   ) : analysis.result && (
                     <div className="mt-3 grid gap-3 text-sm text-slate-700">
                       <p>{analysis.result.summary}</p>
-                      {analysis.result.observed_features.length > 0 && <div><p className="font-semibold">Observed features</p><ul className="mt-1 list-disc pl-5">{analysis.result.observed_features.map((feature) => <li key={`${feature.feature}-${feature.value}`}>{feature.feature}: {feature.value} ({feature.evidence})</li>)}</ul></div>}
+                      {analysis.result.observed_features.length > 0 && <div><p className="font-semibold">Model-described visible features</p><ul className="mt-1 list-disc pl-5">{analysis.result.observed_features.map((feature) => <li key={`${feature.feature}-${feature.value}`}>{feature.feature}: {feature.value} ({feature.evidence})</li>)}</ul></div>}
                       {analysis.result.hypotheses.length > 0 && <div><p className="font-semibold">Hypotheses</p><ul className="mt-1 list-disc pl-5">{analysis.result.hypotheses.map((hypothesis) => <li key={hypothesis.label}>{hypothesis.label}: {hypothesis.reason} (model score {hypothesis.confidence_score})</li>)}</ul></div>}
                       {analysis.result.uncertainties.length > 0 && <div><p className="font-semibold">Uncertainties</p><ul className="mt-1 list-disc pl-5">{analysis.result.uncertainties.map((item) => <li key={item}>{item}</li>)}</ul></div>}
                       {analysis.result.suggested_actions.length > 0 && <div><p className="font-semibold">Suggested actions</p><ul className="mt-1 list-disc pl-5">{analysis.result.suggested_actions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-                      {analysis.result.needs_human_review && <p className="rounded-lg bg-amber-50 p-3 text-amber-800">Human review is required before treating this hypothesis as confirmed.</p>}
+                      {analysis.result.needs_human_review && <p className="rounded-lg bg-amber-50 p-3 text-amber-800">The model requested human review for this analysis.</p>}
+                      <p className="text-xs text-slate-500">Model scores are uncalibrated. Visible features are model descriptions of the image; verify them against the original image.</p>
                     </div>
                   )}
+                  <ReviewPanel analysis={analysis} initialReviews={initialReviews[analysis.id] ?? []} onSaved={refreshStats} />
                 </article>
               ))}
             </div>

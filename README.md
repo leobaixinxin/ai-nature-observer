@@ -43,6 +43,13 @@ If `python` still points to an older interpreter on Windows, use `py -3.12` or c
 
 ## Run locally
 
+After pulling changes that include a new Alembic revision, run
+`uv run --project services/api --directory services/api alembic upgrade head`
+before opening the app. A running PostgreSQL container only confirms connectivity;
+it does not apply new columns or indexes. Restart the API process after backend
+code changes if it was started without `--reload`; a database migration does not
+load new routes into an already running process.
+
 Terminal 1:
 
 ```powershell
@@ -73,17 +80,22 @@ uv run --project services/api --directory services/api pytest
 uv run --project services/api --directory services/api ruff check .
 ```
 
-The default backend test run uses SQLite and skips the PostgreSQL integration test when
-`TEST_DATABASE_URL` is unset. To run it against a local PostgreSQL server, set
-`TEST_DATABASE_URL` to a PostgreSQL connection URL, then run:
+The default backend test run uses SQLite and skips PostgreSQL integration tests when
+`TEST_DATABASE_URL` is unset. Create a separate test database once (adjust the username
+if you changed the Compose default), and keep its URL in the ignored root `.env`:
 
 ```powershell
+docker compose exec -T postgres createdb -U nature_observer nature_observer_test
+$testUrlLine = Get-Content .env | Where-Object { $_ -match '^TEST_DATABASE_URL=' } | Select-Object -Last 1
+$env:TEST_DATABASE_URL = $testUrlLine.Substring('TEST_DATABASE_URL='.Length)
 uv run --project services/api --directory services/api pytest -m postgres
 ```
 
-The test account needs permission to create schemas. The test creates a uniquely named
-schema, applies the Alembic migration twice, exercises the API against PostgreSQL, and
-removes the schema afterward. GitHub Actions runs this test with its own PostgreSQL service.
+Set `TEST_DATABASE_URL` to the dedicated database shown in `.env.example`; never point it
+at the development database. The test account needs permission to create schemas. Each
+test run creates a unique schema, applies all Alembic migrations twice, checks migration
+drift, exercises the API including Phase 4 reviews, and removes the schema afterward.
+GitHub Actions runs these tests with its own PostgreSQL service.
 
 ## AI provider configuration
 
